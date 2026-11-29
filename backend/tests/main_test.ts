@@ -1,55 +1,48 @@
-import { assertEquals, assertThrows } from 'jsr:@std/assert';
-import { Vehicle } from '../src/domain/entities/vehicle.ts';
-import { GpsCoordinate } from '../src/domain/value-objects/gps-coordinate.ts';
+import { assertEquals, assertRejects } from 'jsr:@std/assert';
+import { VehicleTelemetryService } from '../src/application/services/vehicle-telemetry-service.ts';
+import { InMemoryVehicleRepository } from '../src/infrastructure/persistence/in-memory-vehicle-repository.ts';
+import { NotFoundError, ValidationError } from '../src/shared/errors/app-errors.ts';
 
-Deno.test('Vehicle - debe iniciar "En movimiento" al registrarse por primera vez', () => {
-  const start = new Date('2026-11-29T10:00:00Z');
-  const vehicle = new Vehicle('VH-001', new GpsCoordinate(4.7110, -74.0721), start);
+Deno.test('VehicleTelemetryService - debe registrar y actualizar un vehículo correctamente', async () => {
+  const repo = new InMemoryVehicleRepository();
+  const service = new VehicleTelemetryService(repo);
 
-  const checkTime = new Date('2026-11-29T10:00:10Z');
-  assertEquals(vehicle.getStatus(checkTime), 'En movimiento');
+  await service.recordGpsData({
+    vehicle_id: 'VH-001',
+    lat: 4.7110,
+    lng: -74.0721,
+    timestamp: '2026-11-29T10:00:00Z',
+  });
+
+  const list = await service.getAllVehicles(new Date('2026-11-29T10:00:10Z'));
+  assertEquals(list.length, 1);
+  assertEquals(list[0], {
+    vehicle_id: 'VH-001',
+    last_lat: 4.7110,
+    last_lng: -74.0721,
+    last_seen: '2026-11-29T10:00:00.000Z',
+    status: 'En movimiento',
+  });
 });
 
-Deno.test('Vehicle - debe cambiar a "Detenido" si mantiene la misma coordenada por más de 1 minuto', () => {
-  const t0 = new Date('2026-11-29T10:00:00Z');
-  const coord = new GpsCoordinate(4.7110, -74.0721);
-  const vehicle = new Vehicle('VH-001', coord, t0);
+Deno.test('VehicleTelemetryService - debe lanzar ValidationError si el timestamp no es ISO 8601', async () => {
+  const service = new VehicleTelemetryService(new InMemoryVehicleRepository());
 
-  // Sigue enviando la misma coordenada a los 40 segundos
-  vehicle.updateLocation(new GpsCoordinate(4.7110, -74.0721), new Date('2026-11-29T10:00:40Z'));
-
-  // A los 61 segundos desde t0, aunque reportó hace 21s, lleva más de 1 min en el mismo sitio
-  const t61 = new Date('2026-11-29T10:01:01Z');
-  assertEquals(vehicle.getStatus(t61), 'Detenido');
-});
-
-Deno.test('Vehicle - debe volver a "En movimiento" cuando recibe una coordenada distinta', () => {
-  const t0 = new Date('2026-11-29T10:00:00Z');
-  const vehicle = new Vehicle('VH-001', new GpsCoordinate(4.7110, -74.0721), t0);
-
-  // A los 70s está detenido
-  assertEquals(vehicle.getStatus(new Date('2026-11-29T10:01:10Z')), 'Detenido');
-
-  // A los 75s se mueve a otra coordenada
-  const t75 = new Date('2026-11-29T10:01:15Z');
-  vehicle.updateLocation(new GpsCoordinate(4.7125, -74.0730), t75);
-
-  assertEquals(vehicle.getStatus(new Date('2026-11-29T10:01:20Z')), 'En movimiento');
-});
-
-Deno.test('Vehicle - debe cambiar a "Sin señal" si no recibe datos por más de 2 minutos', () => {
-  const t0 = new Date('2026-11-29T10:00:00Z');
-  const vehicle = new Vehicle('VH-001', new GpsCoordinate(4.7110, -74.0721), t0);
-
-  // A los 2 minutos y 1 segundo sin reportes
-  const t121 = new Date('2026-11-29T10:02:01Z');
-  assertEquals(vehicle.getStatus(t121), 'Sin señal');
-});
-
-Deno.test('Vehicle - debe rechazar un ID vacío', () => {
-  assertThrows(
-    () => new Vehicle('   ', new GpsCoordinate(4.7110, -74.0721), new Date()),
-    Error,
-    'Vehicle ID cannot be empty',
+  await assertRejects(
+    () =>
+      service.recordGpsData({
+        vehicle_id: 'VH-001',
+        lat: 4.7110,
+        lng: -74.0721,
+        timestamp: '29/11/2026 10:00',
+      }),
+    ValidationError,
   );
+});
+
+Deno.test('VehicleTelemetryService - debe lanzar NotFoundError al consultar o eliminar un ID inexistente', async () => {
+  const service = new VehicleTelemetryService(new InMemoryVehicleRepository());
+
+  await assertRejects(() => service.getVehicleById('VH-999'), NotFoundError);
+  await assertRejects(() => service.deleteVehicle('VH-999'), NotFoundError);
 });

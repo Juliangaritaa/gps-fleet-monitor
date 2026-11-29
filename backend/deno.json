@@ -1,11 +1,13 @@
-
 {
   "tasks": {
-    "dev": "deno run --watch --allow-net=localhost:8000 src/main.ts",
+    "dev": "deno run --watch --allow-net src/main.ts",
     "check": "deno check src/main.ts",
     "test": "deno test",
     "fmt": "deno fmt",
     "lint": "deno lint"
+  },
+  "imports": {
+    "@hono/hono": "jsr:@hono/hono@^4.6.0"
   },
   "compilerOptions": {
     "strict": true
