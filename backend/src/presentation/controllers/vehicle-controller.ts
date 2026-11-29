@@ -27,12 +27,18 @@ export class VehicleController {
 
   getVehicleById = async (c: Context) => {
     const id = c.req.param('id');
+    if (!id) {
+      throw new ValidationError('Field "id" is required');
+    }
     const vehicle = await this.telemetryService.getVehicleById(id);
     return c.json(vehicle, 200);
   };
 
   deleteVehicle = async (c: Context) => {
     const id = c.req.param('id');
+    if (!id) {
+      throw new ValidationError('Field "id" is required');
+    }
     await this.telemetryService.deleteVehicle(id);
     return c.json({ message: `Vehicle '${id}' deleted successfully` }, 200);
   };
