@@ -1,5 +1,5 @@
 import { assertEquals } from 'jsr:@std/assert';
-import { createApp } from '../../src/app.ts';
+import { createApp } from '../src/app.ts';
 
 Deno.test('API Endpoints - flujo completo POST /gps, GET /vehicles, GET /vehicles/:id, DELETE /vehicles/:id', async () => {
   const app = createApp();
