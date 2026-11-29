@@ -20,6 +20,23 @@ export class VehicleController {
     return c.json(vehicle, 201);
   };
 
+    getAllVehicles = async (c: Context) => {
+    const vehicles = await this.telemetryService.getAllVehicles();
+    return c.json(vehicles, 200);
+  };
+
+  getVehicleById = async (c: Context) => {
+    const id = c.req.param('id');
+    const vehicle = await this.telemetryService.getVehicleById(id);
+    return c.json(vehicle, 200);
+  };
+
+  deleteVehicle = async (c: Context) => {
+    const id = c.req.param('id');
+    await this.telemetryService.deleteVehicle(id);
+    return c.json({ message: `Vehicle '${id}' deleted successfully` }, 200);
+  };
+
   
 
 }
