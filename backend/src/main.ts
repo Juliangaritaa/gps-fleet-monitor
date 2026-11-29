@@ -1,3 +1,7 @@
+import { createApp } from './app.ts';
 
-console.log('GPS Fleet Monitor API');
-console.log('Backend inicializado correctamente');
+const app = createApp();
+const port = Number(Deno.env.get('PORT')) || 8000;
+
+console.log(`GPS Fleet Monitor API running on http://localhost:${port}`);
+Deno.serve({ port }, app.fetch);

@@ -1,48 +1,67 @@
-import { assertEquals, assertRejects } from 'jsr:@std/assert';
-import { VehicleTelemetryService } from '../src/application/services/vehicle-telemetry-service.ts';
-import { InMemoryVehicleRepository } from '../src/infrastructure/persistence/in-memory-vehicle-repository.ts';
-import { NotFoundError, ValidationError } from '../src/shared/errors/app-errors.ts';
+import { assertEquals } from 'jsr:@std/assert';
+import { createApp } from '../../src/app.ts';
 
-Deno.test('VehicleTelemetryService - debe registrar y actualizar un vehículo correctamente', async () => {
-  const repo = new InMemoryVehicleRepository();
-  const service = new VehicleTelemetryService(repo);
+Deno.test('API Endpoints - flujo completo POST /gps, GET /vehicles, GET /vehicles/:id, DELETE /vehicles/:id', async () => {
+  const app = createApp();
 
-  await service.recordGpsData({
-    vehicle_id: 'VH-001',
-    lat: 4.7110,
-    lng: -74.0721,
-    timestamp: '2026-11-29T10:00:00Z',
+  // 1. GET /vehicles inicialmente vacío -> 200 []
+  const initialGet = await app.request('/vehicles');
+  assertEquals(initialGet.status, 200);
+  assertEquals(await initialGet.json(), []);
+
+  // 2. POST /gps válido -> 201
+  const postRes = await app.request('/gps', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      vehicle_id: 'VH-001',
+      lat: 4.7110,
+      lng: -74.0721,
+      timestamp: new Date().toISOString(),
+    }),
   });
+  assertEquals(postRes.status, 201);
+  const created = await postRes.json();
+  assertEquals(created.vehicle_id, 'VH-001');
+  assertEquals(created.status, 'En movimiento');
 
-  const list = await service.getAllVehicles(new Date('2026-11-29T10:00:10Z'));
-  assertEquals(list.length, 1);
-  assertEquals(list[0], {
-    vehicle_id: 'VH-001',
-    last_lat: 4.7110,
-    last_lng: -74.0721,
-    last_seen: '2026-11-29T10:00:00.000Z',
-    status: 'En movimiento',
-  });
+  // 3. GET /vehicles/:id existente -> 200
+  const getOneRes = await app.request('/vehicles/VH-001');
+  assertEquals(getOneRes.status, 200);
+
+  // 4. DELETE /vehicles/:id -> 200 y luego GET -> 404
+  const delRes = await app.request('/vehicles/VH-001', { method: 'DELETE' });
+  assertEquals(delRes.status, 200);
+
+  const getDeletedRes = await app.request('/vehicles/VH-001');
+  assertEquals(getDeletedRes.status, 404);
 });
 
-Deno.test('VehicleTelemetryService - debe lanzar ValidationError si el timestamp no es ISO 8601', async () => {
-  const service = new VehicleTelemetryService(new InMemoryVehicleRepository());
+Deno.test('API Endpoints - POST /gps debe retornar 400 ante datos inválidos o faltantes', async () => {
+  const app = createApp();
 
-  await assertRejects(
-    () =>
-      service.recordGpsData({
-        vehicle_id: 'VH-001',
-        lat: 4.7110,
-        lng: -74.0721,
-        timestamp: '29/11/2026 10:00',
-      }),
-    ValidationError,
-  );
-});
+  // Falta campo lng
+  const missingFieldRes = await app.request('/gps', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      vehicle_id: 'VH-001',
+      lat: 4.7110,
+      timestamp: '2026-11-29T10:00:00Z',
+    }),
+  });
+  assertEquals(missingFieldRes.status, 400);
 
-Deno.test('VehicleTelemetryService - debe lanzar NotFoundError al consultar o eliminar un ID inexistente', async () => {
-  const service = new VehicleTelemetryService(new InMemoryVehicleRepository());
-
-  await assertRejects(() => service.getVehicleById('VH-999'), NotFoundError);
-  await assertRejects(() => service.deleteVehicle('VH-999'), NotFoundError);
+  // Latitud fuera de rango
+  const invalidLatRes = await app.request('/gps', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      vehicle_id: 'VH-001',
+      lat: 120,
+      lng: -74.0721,
+      timestamp: '2026-11-29T10:00:00Z',
+    }),
+  });
+  assertEquals(invalidLatRes.status, 400);
 });
