@@ -12,19 +12,20 @@ const BOGOTA_CENTER: [number, number] = [4.6584, -74.0835];
 function getStatusColor(status: VehicleStatus): string {
   switch (status) {
     case 'En movimiento':
-      return '#16a34a'; 
+      return '#16a34a'; // verde
     case 'Detenido':
-      return '#d97706'; 
+      return '#d97706'; // ámbar
     case 'Sin señal':
-      return '#dc2626'; 
+      return '#dc2626'; // rojo
   }
 }
 
 export function FleetMap({ vehicles, selectedVehicleId }: FleetMapProps) {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapInstanceRef = useRef<L.Map | null>(null);
-  const markersRef = useRef>(new Map());
+  const markersLayerRef = useRef<L.LayerGroup | null>(null);
 
+  // 1. Inicializar el mapa y la capa de marcadores una sola vez
   useEffect(() => {
     if (!mapContainerRef.current || mapInstanceRef.current) return;
 
@@ -34,27 +35,25 @@ export function FleetMap({ vehicles, selectedVehicleId }: FleetMapProps) {
       attribution: '&copy; OpenStreetMap contributors',
     }).addTo(map);
 
+    const markersLayer = L.layerGroup().addTo(map);
+
     mapInstanceRef.current = map;
+    markersLayerRef.current = markersLayer;
 
     return () => {
       map.remove();
       mapInstanceRef.current = null;
+      markersLayerRef.current = null;
     };
   }, []);
 
+  // 2. Actualizar los marcadores cada vez que cambian los vehículos o la selección
   useEffect(() => {
     const map = mapInstanceRef.current;
-    if (!map) return;
+    const markersLayer = markersLayerRef.current;
+    if (!map || !markersLayer) return;
 
-    const currentIds = new Set(vehicles.map((v) => v.vehicle_id));
-
-    // Eliminar marcadores de vehículos que ya no existen
-    for (const [id, marker] of markersRef.current.entries()) {
-      if (!currentIds.has(id)) {
-        marker.remove();
-        markersRef.current.delete(id);
-      }
-    }
+    markersLayer.clearLayers();
 
     vehicles.forEach((vehicle) => {
       const position: [number, number] = [vehicle.last_lat, vehicle.last_lng];
@@ -66,38 +65,22 @@ export function FleetMap({ vehicles, selectedVehicleId }: FleetMapProps) {
         </div>
       `;
 
-      const existingMarker = markersRef.current.get(vehicle.vehicle_id);
+      const marker = L.circleMarker(position, {
+        radius: 10,
+        color,
+        fillColor: color,
+        fillOpacity: 0.85,
+        weight: 2,
+      })
+        .bindPopup(popupHtml)
+        .addTo(markersLayer);
 
-      if (existingMarker) {
-        existingMarker.setLatLng(position);
-        existingMarker.setStyle({ color, fillColor: color });
-        existingMarker.setPopupContent(popupHtml);
-      } else {
-        const marker = L.circleMarker(position, {
-          radius: 10,
-          color,
-          fillColor: color,
-          fillOpacity: 0.85,
-          weight: 2,
-        })
-          .bindPopup(popupHtml)
-          .addTo(map);
-
-        markersRef.current.set(vehicle.vehicle_id, marker);
+      if (vehicle.vehicle_id === selectedVehicleId) {
+        map.setView(position, 14);
+        marker.openPopup();
       }
     });
-  }, [vehicles]);
-
-  useEffect(() => {
-    const map = mapInstanceRef.current;
-    if (!map || !selectedVehicleId) return;
-
-    const marker = markersRef.current.get(selectedVehicleId);
-    if (marker) {
-      map.setView(marker.getLatLng(), 14);
-      marker.openPopup();
-    }
-  }, [selectedVehicleId]);
+  }, [vehicles, selectedVehicleId]);
 
   return (
     <div
