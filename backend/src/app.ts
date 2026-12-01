@@ -11,7 +11,6 @@ export function createApp(): Hono {
 
   app.use('*', cors());
 
- 
   const vehicleRepository = new InMemoryVehicleRepository();
   const telemetryService = new VehicleTelemetryService(vehicleRepository);
   const vehicleController = new VehicleController(telemetryService);
