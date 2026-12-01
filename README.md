@@ -6,7 +6,7 @@ El sistema ingesta coordenadas GPS vía API REST, determina en tiempo real el es
 
 Video de Sustentación
 
-Enlace al video: 
+Enlace al video: https://youtu.be/Rwz5xQdq0Dw?si=iwThqRGzTFx2hlCj
 
 Cómo ejecutar el proyecto localmente
 
